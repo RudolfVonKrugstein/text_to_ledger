@@ -16,9 +16,9 @@ extractors:
       values:
         account: "{an}"
         bank: GLS Bank
-        end_amount: '{es|r(H,)|r(S,-)}{ea|r(.,)|r(\,,.)} EUR'
+        end_amount: '{ea|amount(de)|sign(es,H,S)} EUR'
         end_date: "{ed}"
-        start_amount: '{ss|r(H,)|r(S,-)}{sa|r(.,)|r(\,,.)} EUR'
+        start_amount: '{sa|amount(de)|sign(ss,H,S)} EUR'
         start_date: "{sd}"
     transaction_areas:
       end:
@@ -51,7 +51,7 @@ rules:
       amount: "^(?<amount>.*)$"
       currency: "^(?<cur>.*)$"
     values:
-      amount: "{amount|r(\\,,.)} {cur}"
+      amount: "{amount|amount(de)} {cur}"
   - name: date, amount and subject
     regexes:
       content:
@@ -60,7 +60,7 @@ rules:
         - optional: true
           regex: "^ +(?<lines>[^ \n].*[^ \n])$"
     values:
-      amount: '{as|r(H,)|r(S,-)}{a|r(.,)|r(\,,.)} EUR'
+      amount: '{a|amount(de)|sign(as,H,S)} EUR'
       date: "{bd}"
       subject: "{line1}{lines|concat()}"
   - name: source account

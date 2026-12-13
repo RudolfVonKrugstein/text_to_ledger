@@ -62,13 +62,18 @@
 ////   // var: 1-2-3
 //// }
 //// ```
+////
+//// All available modifiers (including `amount`, `sign` and `date` for
+//// parsing localized amounts and dates) are registered in
+//// `template/modifiers/builtin`.
 
 import gleam/dict
-import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
+import template/modifier
+import template/modifiers/builtin
 
 /// Type for a template.
 /// It saves the original string the template has been created form as
@@ -114,11 +119,11 @@ pub fn error_string(e: RenderError) {
   case e {
     ModApplyError(mod:, msg:) -> "could not apply mod " <> mod <> ": " <> msg
     ModParameterError(mod:, parameters:, msg:) ->
-      "wrong number of parameters for mod "
+      "invalid parameters for mod "
       <> mod
-      <> ". Applied "
-      <> int.to_string(list.length(parameters))
-      <> " parameters. "
+      <> " ("
+      <> string.join(parameters, ", ")
+      <> "): "
       <> msg
     UnkownModError(mod:) -> "mod " <> mod <> " is not known"
     VariableNotFound(var:) -> "variable " <> var <> " not found"
@@ -145,102 +150,24 @@ fn find_var(name: String, vars: Vars) {
   dict.get(vars, name) |> option.from_result
 }
 
-/// Apply the "default" mod to a variable
-fn apply_default_mod(
-  values: List(String),
-  parameters: List(String),
-) -> Result(List(String), RenderError) {
-  case parameters {
-    [default] ->
-      case values {
-        [] -> Ok([default])
-        a -> Ok(a)
-      }
-    _ ->
-      Error(ModParameterError(
-        mod: "default",
-        parameters: parameters,
-        msg: "default takes one parameters",
-      ))
-  }
-}
-
-/// Apply the "same" mod to a variable
-fn apply_same_mod(
-  values: List(String),
-  parameters: List(String),
-) -> Result(List(String), RenderError) {
-  case parameters {
-    [] ->
-      case values {
-        [] -> Ok([])
-        [a] -> Ok([a])
-        [a, b, ..cs] if a == b -> apply_same_mod([b, ..cs], parameters)
-        [a, b, ..] ->
-          Error(ModApplyError(
-            mod: "same",
-            msg: "same mod applied, but not all captures values are the same ("
-              <> a
-              <> " != "
-              <> b
-              <> ")",
-          ))
-      }
-    _ ->
-      Error(ModParameterError(
-        mod: "same",
-        parameters: parameters,
-        msg: "same takes no parameters",
-      ))
-  }
-}
-
-/// Apply the "replace" mod to a variable
-fn apply_replace_mod(
-  values: List(String),
-  parameters: List(String),
-) -> Result(List(String), RenderError) {
-  case parameters {
-    [orig, replace] ->
-      Ok(list.map(values, fn(v) { string.replace(v, orig, replace) }))
-    _ ->
-      Error(ModParameterError(
-        mod: "concat",
-        parameters: parameters,
-        msg: "mod takes 2 parameter",
-      ))
-  }
-}
-
-/// Apply the "concat" mod to a variable
-fn apply_concat_mod(
-  values: List(String),
-  parameters: List(String),
-) -> Result(List(String), RenderError) {
-  case parameters {
-    [] -> apply_concat_mod(values, [""])
-    [sep] -> Ok([string.join(values, sep)])
-    _ ->
-      Error(ModParameterError(
-        mod: "concat",
-        parameters: parameters,
-        msg: "mod takes 1 parameter",
-      ))
-  }
-}
-
-/// Apply a mod to a variable
+/// Apply a mod to a variable, using the built-in modifiers.
 fn apply_mod(
   values: List(String),
   mod: String,
   parameters: List(String),
+  vars: Vars,
 ) -> Result(List(String), RenderError) {
-  case mod {
-    "default" | "d" -> apply_default_mod(values, parameters)
-    "same" -> apply_same_mod(values, parameters)
-    "replace" | "r" -> apply_replace_mod(values, parameters)
-    "concat" | "c" -> apply_concat_mod(values, parameters)
-    _ -> Error(UnkownModError(mod))
+  case dict.get(builtin.registry(), mod) {
+    Error(_) -> Error(UnkownModError(mod))
+    Ok(modifier) ->
+      modifier.apply(values, parameters, vars)
+      |> result.map_error(fn(e) {
+        case e {
+          modifier.ParameterError(msg:) ->
+            ModParameterError(mod:, parameters:, msg:)
+          modifier.ApplyError(msg:) -> ModApplyError(mod:, msg:)
+        }
+      })
   }
 }
 
@@ -248,12 +175,13 @@ fn apply_mod(
 fn apply_mods(
   values: List(String),
   mods: List(TemplateMod),
+  vars: Vars,
 ) -> Result(List(String), RenderError) {
   case mods {
     [] -> Ok(values)
     [Mod(name, parameters), ..mods] -> {
-      use values <- result.try(apply_mod(values, name, parameters))
-      apply_mods(values, mods)
+      use values <- result.try(apply_mod(values, name, parameters, vars))
+      apply_mods(values, mods, vars)
     }
   }
 }
@@ -266,7 +194,7 @@ fn render_variable(
 ) -> Result(String, RenderError) {
   let values = find_var(name, vars) |> option.unwrap([])
 
-  use values <- result.try(apply_mods(values, mods))
+  use values <- result.try(apply_mods(values, mods, vars))
 
   use value <- result.try(
     list.first(values)

@@ -1,7 +1,6 @@
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/string
 import input_loader/error.{type InputLoaderError, ReadDirectoryError}
 import input_loader/input_file.{type InputFile, InputFile}
 import input_loader/input_loader.{type InputLoader, InputLoader}

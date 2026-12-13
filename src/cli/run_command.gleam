@@ -5,7 +5,6 @@ import data/continuation_check
 import data/ledger
 import data/sanity_check
 import data/transaction_sheet
-import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/io

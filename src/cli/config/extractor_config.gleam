@@ -4,7 +4,6 @@ import extractor/csv/csv_extractor_config
 import extractor/extractor
 import extractor/text/text_extractor
 import extractor/text/text_extractor_config
-import gleam/dict
 import gleam/dynamic/decode
 import gleam/option.{None}
 import input_loader/input_file

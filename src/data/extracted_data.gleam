@@ -11,7 +11,6 @@ import data/money
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/json
-import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import input_loader/input_file
