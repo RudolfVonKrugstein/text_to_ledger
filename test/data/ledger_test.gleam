@@ -46,7 +46,7 @@ pub fn to_string_test() {
   let res = ledger.to_string(entry)
 
   should.equal(
-    "; comment\n2025/02/01 payee\n  ; comment1\n  source_account\t1.23 EUR\n  ; comment2\n  target_account\t-1.23 EUR",
+    "; comment\n2025/02/01 payee\n  ; comment1\n  source_account  1.23 EUR\n  ; comment2\n  target_account  -1.23 EUR",
     res,
   )
 }

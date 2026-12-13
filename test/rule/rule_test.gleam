@@ -11,14 +11,15 @@ import regex/regex
 import rule/rule
 import template/parser/parser
 
-const test_input = input_file.InputFile(
-  loader: "loader",
-  name: "name",
-  title: "tile",
-  content: "content",
-  progress: 0,
-  total_files: Some(1),
-)
+const test_input =
+  input_file.InputFile(
+    loader: "loader",
+    name: "name",
+    title: "tile",
+    content: "content",
+    progress: 0,
+    total_files: Some(1),
+  )
 
 pub fn successfull_apply_test() {
   // setup
