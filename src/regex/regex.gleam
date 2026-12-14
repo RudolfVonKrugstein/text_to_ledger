@@ -1,6 +1,7 @@
 //// Wrapper around regexp.Regexp to also save the original regex string.
 
 import gleam/dynamic/decode
+import gleam/int
 import gleam/regexp
 import gleam/result
 
@@ -32,13 +33,27 @@ pub fn compile_with_default_opts(regex: String) {
   Ok(RegexWithOpts(compiled, regex, False))
 }
 
+/// A human readable description of a regex compile error.
+pub fn compile_error_string(
+  regex: String,
+  error: regexp.CompileError,
+) -> String {
+  "regex \""
+  <> regex
+  <> "\" does not compile: "
+  <> error.error
+  <> " (at position "
+  <> int.to_string(error.byte_index)
+  <> ")"
+}
+
 /// Decode a regex from a dyanmic
 pub fn regex_decoder() {
   use regex <- decode.then(decode.string)
   case compile(regex) {
-    Error(_e) -> {
+    Error(e) -> {
       let assert Ok(zero) = compile("")
-      decode.failure(zero, "unable to compile regex: " <> regex)
+      decode.failure(zero, compile_error_string(regex, e))
     }
     Ok(regex) -> decode.success(regex)
   }
@@ -48,9 +63,9 @@ pub fn regex_decoder() {
 pub fn regexp_decoder() {
   use regex <- decode.then(decode.string)
   case regexp.compile(regex, regexp.Options(False, True)) {
-    Error(_e) -> {
+    Error(e) -> {
       let assert Ok(zero) = regexp.compile("", regexp.Options(False, True))
-      decode.failure(zero, "unable to compile regex: " <> regex)
+      decode.failure(zero, compile_error_string(regex, e))
     }
     Ok(regex) -> decode.success(regex)
   }
@@ -61,9 +76,9 @@ pub fn regex_opt_decoder() {
   let compile_decode = fn(plain: String, optional: Bool) {
     case compile_with_opts(plain, optional) {
       Ok(r) -> decode.success(r)
-      Error(_e) -> {
+      Error(e) -> {
         let assert Ok(zero) = compile_with_default_opts("")
-        decode.failure(zero, "unable to compile regex: " <> plain)
+        decode.failure(zero, compile_error_string(plain, e))
       }
     }
   }

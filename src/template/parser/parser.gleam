@@ -126,7 +126,10 @@ pub fn decode_template() {
   use input <- decode.then(decode.string)
   case run(input) {
     Error(e) ->
-      decode.failure(template.Template(input:, parts: []), error.to_string(e))
+      decode.failure(
+        template.Template(input:, parts: []),
+        "template \"" <> input <> "\" is invalid: " <> error.to_string(e),
+      )
     Ok(t) -> decode.success(t)
   }
 }

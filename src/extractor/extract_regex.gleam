@@ -31,10 +31,7 @@ pub fn parse_on(on: String) -> Result(On, String) {
         Ok(template) -> Ok(OnTemplate(template))
         Error(e) ->
           Error(
-            "unable to parse template '"
-            <> on
-            <> "': "
-            <> parse_error.to_string(e),
+            "template \"" <> on <> "\" is invalid: " <> parse_error.to_string(e),
           )
       }
   }
