@@ -83,6 +83,11 @@ pub fn run(
     simplifile.write(output, "") |> result.map_error(error.WriteLedgerError),
   )
 
+  // extra entries, once for all input loaders
+  list.each(config.extra_entries, fn(l) {
+    simplifile.append(output, ledger.to_string(l) <> "\n\n")
+  })
+
   use input_loader <- list.try_map(input_loaders)
 
   use extracted <- result.try(extract_with_input_loader(input_loader, config))
@@ -98,12 +103,6 @@ pub fn run(
       sheet
     }),
   )
-
-  // print out!
-  // extra entries
-  list.each(config.extra_entries, fn(l) {
-    simplifile.append(output, ledger.to_string(l) <> "\n\n")
-  })
 
   // all ledgers
   list.each(extracted, fn(e) {
