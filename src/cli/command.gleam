@@ -6,6 +6,11 @@ import clip/opt.{type Opt}
 pub type Command {
   RunParameters(config: String, output: String)
   TestRulesParameters(config: String, extra_rules: String)
+  TestExtractorParameters(
+    config: String,
+    file: Result(String, Nil),
+    extractor: Result(String, Nil),
+  )
 }
 
 fn config_opt() -> Opt(String) {
@@ -43,10 +48,32 @@ fn test_rules_command() -> clip.Command(Command) {
   |> clip.opt(extra_rules_opt())
 }
 
+fn test_extractor_command() -> clip.Command(Command) {
+  clip.command({
+    use config <- clip.parameter
+    use file <- clip.parameter
+    use extractor <- clip.parameter
+
+    TestExtractorParameters(config:, file:, extractor:)
+  })
+  |> clip.opt(config_opt())
+  |> clip.opt(
+    opt.new("file")
+    |> opt.help("only test files whose name or title contains this text")
+    |> opt.optional,
+  )
+  |> clip.opt(
+    opt.new("extractor")
+    |> opt.help("only test the extractor with this name")
+    |> opt.optional,
+  )
+}
+
 fn command() -> clip.Command(Command) {
   clip.subcommands([
     #("run", run_command()),
     #("test-rules", test_rules_command()),
+    #("test-extractor", test_extractor_command()),
   ])
 }
 

@@ -41,6 +41,22 @@ pub type ExtractedDataError {
   UnableToParse(key: String, value: String, msg: String, value_type: String)
 }
 
+/// A human readable description of the error.
+pub fn error_string(e: ExtractedDataError) -> String {
+  case e {
+    KeyNotFound(key:) -> "value '" <> key <> "' is missing"
+    UnableToParse(key:, value:, msg:, value_type:) ->
+      "unable to parse value '"
+      <> key
+      <> "' as "
+      <> value_type
+      <> " (value: '"
+      <> value
+      <> "'): "
+      <> msg
+  }
+}
+
 /// Empty (no varibale/values) extracted data.
 /// This is the starting point for the extraction process.
 pub fn empty(input: input_file.InputFile) {

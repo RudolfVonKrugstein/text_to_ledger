@@ -16,6 +16,7 @@
 
 import data/extracted_data
 import extractor/csv/csv_column
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -50,12 +51,46 @@ pub type ExtractorError {
 pub type ExtractRunError {
   ExtractorFailure(extractor: ExtractorError)
   RuleFailure(data: extracted_data.ExtractedData, error: rule.RuleError)
+  /// A `transaction` rule failed on a transaction (other than by not matching).
+  TransactionRuleFailure(
+    data: extracted_data.ExtractedData,
+    error: rule.RuleError,
+  )
   /// A transaction is missing `date` or `amount`, or they can not be parsed,
   /// after the extractor's `transaction` rules have been applied.
   TransactionInvalid(
     data: extracted_data.ExtractedData,
     error: extracted_data.ExtractedDataError,
   )
+}
+
+/// A human readable description of an extractor error.
+pub fn extractor_error_string(e: ExtractorError) -> String {
+  case e {
+    CsvError(gsv.MissingClosingQuote(starting_line:)) ->
+      "missing closing quote in csv (line "
+      <> int.to_string(starting_line)
+      <> ")"
+    CsvError(gsv.UnescapedQuote(line:)) ->
+      "unescaped quote in csv (line " <> int.to_string(line) <> ")"
+    CsvFileInvalid -> "csv file invalid"
+    CsvColumnNotFound(column: csv_column.ByIndex(i)) ->
+      "csv column with index " <> int.to_string(i) <> " not found"
+    CsvColumnNotFound(column: csv_column.ByName(n)) ->
+      "csv column '" <> n <> "' not found"
+  }
+}
+
+/// A human readable description of an extractor run error.
+pub fn run_error_string(e: ExtractRunError) -> String {
+  case e {
+    ExtractorFailure(extractor:) -> extractor_error_string(extractor)
+    RuleFailure(data: _, error:) -> rule.error_string(error)
+    TransactionRuleFailure(data: _, error:) ->
+      "transaction rule failed: " <> rule.error_string(error)
+    TransactionInvalid(data: _, error:) ->
+      "invalid transaction: " <> extracted_data.error_string(error)
+  }
 }
 
 /// Apply the extractor's `transaction` rules to all transactions.
@@ -76,7 +111,7 @@ pub fn apply_transaction_rules(
             case rule.try_apply(data, rule) {
               Ok(None) -> Ok(data)
               Ok(Some(data)) -> Ok(data)
-              Error(error) -> Error(RuleFailure(data:, error:))
+              Error(error) -> Error(TransactionRuleFailure(data:, error:))
             }
           }),
         )

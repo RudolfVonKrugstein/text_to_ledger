@@ -193,6 +193,8 @@ fn print_extract_run_error(
       print_extractor_error(extractor, file_vars)
     extractor.RuleFailure(data:, error:) ->
       print_rule_error(option.None, data, error, file_vars)
+    extractor.TransactionRuleFailure(data:, error:) ->
+      print_rule_error(option.None, data, error, file_vars)
     extractor.TransactionInvalid(data:, error:) -> {
       log.error(
         "transaction invalid after applying the extractor's transaction rules",

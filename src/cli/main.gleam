@@ -4,10 +4,12 @@ import cli/config/input_config
 import cli/error.{InputLoaderError, ParseParameterError, YamlParseError}
 import cli/log
 import cli/run_command
+import cli/test_extractor_command
 import cli/test_rules_command
 import dot_env
 import glaml
 import gleam/list
+import gleam/option
 import gleam/result
 import yaml/yaml
 
@@ -67,6 +69,16 @@ pub fn cli() {
     }
     command.TestRulesParameters(config: _, extra_rules:) -> {
       test_rules_command.run(input_loaders, config, extra_rules)
+    }
+    command.TestExtractorParameters(config: _, file:, extractor:) -> {
+      test_extractor_command.run(
+        input_loaders,
+        config,
+        test_extractor_command.Filter(
+          file: option.from_result(file),
+          extractor: option.from_result(extractor),
+        ),
+      )
     }
   }
 }
