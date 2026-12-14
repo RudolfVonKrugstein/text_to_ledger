@@ -7,7 +7,6 @@ import cli/run_command
 import cli/test_extractor_command
 import cli/test_rules_command
 import dot_env
-import glaml
 import gleam/list
 import gleam/option
 import gleam/result
@@ -39,9 +38,10 @@ pub fn cli() {
     |> result.map_error(fn(_) {
       YamlParseError(
         command.config,
-        yaml.YamlError(glaml.ParsingError(
-          "yaml file is contains no document",
-          glaml.YamlErrorLoc(0, 0),
+        yaml.YamlError(yaml.SyntaxError(
+          msg: "yaml file contains no document",
+          line: 0,
+          column: 0,
         )),
       )
     }),

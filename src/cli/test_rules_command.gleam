@@ -14,7 +14,6 @@ import cli/log
 import cli/suggester
 import data/extracted_data.{type ExtractedData}
 import data/ledger
-import glaml
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -155,15 +154,14 @@ fn parse_rules(text: String) -> Result(List(rule.Rule), String) {
 
 fn yaml_error_string(e: yaml.YamlDecodeError) -> String {
   case e {
-    yaml.YamlError(glaml.ParsingError(msg:, loc:)) ->
+    yaml.YamlError(yaml.SyntaxError(msg:, line:, column:)) ->
       "YAML parse error at line "
-      <> int.to_string(loc.line)
+      <> int.to_string(line)
       <> " col "
-      <> int.to_string(loc.column)
+      <> int.to_string(column)
       <> ": "
       <> msg
-    yaml.YamlError(glaml.UnexpectedParsingError) ->
-      "unexpected YAML parse error"
+    yaml.YamlError(yaml.UnknownSyntaxError) -> "unexpected YAML parse error"
     yaml.UnableToDecode(errs) ->
       "rule decode error:\n  "
       <> string.join(

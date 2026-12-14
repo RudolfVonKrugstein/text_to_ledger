@@ -2,7 +2,6 @@ import cli/log
 import data/extracted_data
 import extractor/csv/csv_column
 import extractor/extractor
-import glaml
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -79,14 +78,14 @@ pub fn log(e: Error) {
     }
     YamlParseError(file:, error:) ->
       case error {
-        yaml.YamlError(glaml.ParsingError(msg:, loc:)) ->
+        yaml.YamlError(yaml.SyntaxError(msg:, line:, column:)) ->
           log.error("error parsing yaml", [
             #("config_file", file),
             #("message", msg),
-            #("loc_line", int.to_string(loc.line)),
-            #("loc_column", int.to_string(loc.line)),
+            #("loc_line", int.to_string(line)),
+            #("loc_column", int.to_string(column)),
           ])
-        yaml.YamlError(glaml.UnexpectedParsingError) ->
+        yaml.YamlError(yaml.UnknownSyntaxError) ->
           log.error("unexpected error when parsing yaml", [
             #("config_file", file),
           ])
