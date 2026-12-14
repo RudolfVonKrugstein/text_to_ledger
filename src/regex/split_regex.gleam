@@ -3,6 +3,7 @@
 //// specifing if the split should occure before or after
 //// the match.
 
+import decode_ext
 import gleam/dynamic/decode
 import gleam/option.{type Option}
 import gleam/result
@@ -29,16 +30,31 @@ pub fn compile_after(regex: String) {
 
 /// Decode form a dynamic, for example in `json.parse`
 pub fn decoder() -> decode.Decoder(SplitRegex) {
-  decode.one_of(regex.regex_decoder() |> decode.map(SplitBefore), [
-    {
-      use variant <- decode.field("split", decode.string)
-      use regex <- decode.field("regex", regex.regex_decoder())
-      case variant {
-        "after" -> decode.success(SplitAfter(regex))
-        _ -> decode.success(SplitBefore(regex))
-      }
-    },
-  ])
+  let assert Ok(zero) = compile_before("")
+
+  decode_ext.by_shape(
+    expected: "a regex or a mapping with 'regex' and 'split'",
+    zero:,
+    cases: [
+      #(
+        decode_ext.StringShape,
+        regex.regex_decoder() |> decode.map(SplitBefore),
+      ),
+      #(decode_ext.MapShape, {
+        use variant <- decode.field("split", decode.string)
+        use regex <- decode.field("regex", regex.regex_decoder())
+        case variant {
+          "after" -> decode.success(SplitAfter(regex))
+          "before" -> decode.success(SplitBefore(regex))
+          other ->
+            decode.failure(
+              zero,
+              "split must be 'before' or 'after', not '" <> other <> "'",
+            )
+        }
+      }),
+    ],
+  )
 }
 
 /// split a string using the regex once.

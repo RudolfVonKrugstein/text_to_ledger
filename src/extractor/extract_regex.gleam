@@ -1,5 +1,6 @@
 //// A regex together with the input it is applied on.
 
+import decode_ext
 import gleam/dynamic/decode
 import gleam/string
 import regex/regex
@@ -55,25 +56,30 @@ pub fn on_decoder() -> decode.Decoder(On) {
 }
 
 pub fn decoder(default_on: String) -> decode.Decoder(ExtractRegex) {
-  decode.one_of(
-    {
-      use on <- decode.optional_field(
-        "on",
-        OnVariable(default_on),
-        on_decoder(),
-      )
+  let assert Ok(zero) = regex.compile_with_default_opts("")
 
-      use regex <- decode.then(regex.regex_opt_decoder())
-
-      decode.success(ExtractRegex(regex:, on:))
-    },
-    [
-      {
+  decode_ext.by_shape(
+    expected: "a regex or a mapping with 'regex'",
+    zero: ExtractRegex(regex: zero, on: OnVariable(default_on)),
+    cases: [
+      #(
+        decode_ext.StringShape,
         regex.regex_opt_decoder()
-        |> decode.map(fn(regex) {
-          ExtractRegex(regex:, on: OnVariable(default_on))
-        })
-      },
+          |> decode.map(fn(regex) {
+            ExtractRegex(regex:, on: OnVariable(default_on))
+          }),
+      ),
+      #(decode_ext.MapShape, {
+        use on <- decode.optional_field(
+          "on",
+          OnVariable(default_on),
+          on_decoder(),
+        )
+
+        use regex <- decode.then(regex.regex_opt_decoder())
+
+        decode.success(ExtractRegex(regex:, on:))
+      }),
     ],
   )
 }

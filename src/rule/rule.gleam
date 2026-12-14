@@ -3,6 +3,7 @@
 //// and rendering templates into new variables.
 
 import data/extracted_data.{type ExtractedData, ExtractedData}
+import decode_ext
 import extractor/extract_regex.{type ExtractRegex}
 import gleam/dict
 import gleam/dynamic/decode
@@ -100,47 +101,60 @@ pub fn decoder() -> decode.Decoder(Rule) {
 /// Decode a list of rules (each may have children) or a single rule
 /// into a flat list of rules.
 pub fn list_decoder() -> decode.Decoder(List(Rule)) {
-  decode.one_of(
-    decode.list(with_children_decoder()) |> decode.map(list.flatten),
-    or: [with_children_decoder()],
-  )
+  decode_ext.by_shape(expected: "a rule or a list of rules", zero: [], cases: [
+    #(
+      decode_ext.ListShape,
+      decode.list(with_children_decoder()) |> decode.map(list.flatten),
+    ),
+    #(decode_ext.MapShape, with_children_decoder()),
+  ])
 }
 
 /// Decode a single regex or a list into a list
 fn regex_list_decoder() -> decode.Decoder(List(ExtractRegex)) {
-  decode.one_of(decode.list(extract_regex.decoder("content")), [
-    {
-      use dict <- decode.then(decode.dict(
-        decode.string,
-        decode.one_of(
-          {
-            use regex <- decode.then(regex.regex_opt_decoder())
-            decode.success([regex])
-          },
-          [
-            decode.list(regex.regex_opt_decoder()),
-          ],
-        ),
-      ))
+  let single_regex = regex.regex_opt_decoder() |> decode.map(fn(r) { [r] })
 
-      let regexes =
-        dict.to_list(dict)
-        |> list.try_map(fn(e) {
-          let #(on, regexes) = e
-          use on <- result.try(extract_regex.parse_on(on))
-          Ok(
-            list.map(regexes, fn(regex) {
-              extract_regex.ExtractRegex(regex:, on:)
-            }),
-          )
-        })
+  decode_ext.by_shape(
+    expected: "a list of regexes or a mapping from values to regexes",
+    zero: [],
+    cases: [
+      #(decode_ext.ListShape, decode.list(extract_regex.decoder("content"))),
+      #(decode_ext.MapShape, regex_dict_decoder(single_regex)),
+    ],
+  )
+}
 
-      case regexes {
-        Ok(regexes) -> decode.success(list.flatten(regexes))
-        Error(msg) -> decode.failure([], msg)
-      }
-    },
-  ])
+/// The mapping form of the regexes: `<on>: <regex or list of regexes>`
+fn regex_dict_decoder(
+  single_regex: decode.Decoder(List(regex.RegexWithOpts)),
+) -> decode.Decoder(List(ExtractRegex)) {
+  use dict <- decode.then(decode.dict(
+    decode.string,
+    decode_ext.by_shape(
+      expected: "a regex or a list of regexes",
+      zero: [],
+      cases: [
+        #(decode_ext.StringShape, single_regex),
+        #(decode_ext.MapShape, single_regex),
+        #(decode_ext.ListShape, decode.list(regex.regex_opt_decoder())),
+      ],
+    ),
+  ))
+
+  let regexes =
+    dict.to_list(dict)
+    |> list.try_map(fn(e) {
+      let #(on, regexes) = e
+      use on <- result.try(extract_regex.parse_on(on))
+      Ok(
+        list.map(regexes, fn(regex) { extract_regex.ExtractRegex(regex:, on:) }),
+      )
+    })
+
+  case regexes {
+    Ok(regexes) -> decode.success(list.flatten(regexes))
+    Error(msg) -> decode.failure([], msg)
+  }
 }
 
 /// The errors that can happen through extraction

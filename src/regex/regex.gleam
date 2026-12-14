@@ -1,5 +1,6 @@
 //// Wrapper around regexp.Regexp to also save the original regex string.
 
+import decode_ext
 import gleam/dynamic/decode
 import gleam/int
 import gleam/regexp
@@ -83,18 +84,22 @@ pub fn regex_opt_decoder() {
     }
   }
 
-  decode.one_of(
-    {
-      // plain regex as string
-      use plain <- decode.then(decode.string)
-      compile_decode(plain, False)
-    },
-    [
-      {
-        use plain <- decode.field("regex", decode.string)
+  let assert Ok(zero) = compile_with_default_opts("")
+
+  decode_ext.by_shape(
+    expected: "a regex or a mapping with 'regex'",
+    zero:,
+    cases: [
+      #(decode_ext.StringShape, {
+        // plain regex as string
+        use plain <- decode.then(decode.string)
+        compile_decode(plain, False)
+      }),
+      #(decode_ext.MapShape, {
+        use regex <- decode.field("regex", regex_decoder())
         use optional <- decode.optional_field("optional", False, decode.bool)
-        compile_decode(plain, optional)
-      },
+        decode.success(RegexWithOpts(regex.regexp, regex.original, optional))
+      }),
     ],
   )
 }
