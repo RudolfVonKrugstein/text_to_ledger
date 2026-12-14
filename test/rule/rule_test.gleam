@@ -32,7 +32,12 @@ pub fn successfull_apply_test() {
   let rule =
     rule.Rule(
       name: Some("test"),
-      regexes: [extract_regex.ExtractRegex(regex: re1, on: "in_var")],
+      regexes: [
+        extract_regex.ExtractRegex(
+          regex: re1,
+          on: extract_regex.OnVariable("in_var"),
+        ),
+      ],
       values: dict.from_list([#("out_var", out_var_template)]),
       final: False,
     )
@@ -67,7 +72,12 @@ pub fn no_match_apply_test() {
   let rule =
     rule.Rule(
       name: Some("test"),
-      regexes: [extract_regex.ExtractRegex(regex: re1, on: "in_var")],
+      regexes: [
+        extract_regex.ExtractRegex(
+          regex: re1,
+          on: extract_regex.OnVariable("in_var"),
+        ),
+      ],
       values: dict.from_list([#("out_var", out_var_template)]),
       final: False,
     )
@@ -94,7 +104,12 @@ pub fn var_missing_apply_test() {
   let rule =
     rule.Rule(
       name: Some("test"),
-      regexes: [extract_regex.ExtractRegex(regex: re1, on: "not_existing")],
+      regexes: [
+        extract_regex.ExtractRegex(
+          regex: re1,
+          on: extract_regex.OnVariable("not_existing"),
+        ),
+      ],
       values: dict.from_list([#("out_var", out_var_template)]),
       final: False,
     )
@@ -121,7 +136,12 @@ pub fn template_error_apply_test() {
   let rule =
     rule.Rule(
       name: Some("test"),
-      regexes: [extract_regex.ExtractRegex(regex: re1, on: "in_var")],
+      regexes: [
+        extract_regex.ExtractRegex(
+          regex: re1,
+          on: extract_regex.OnVariable("in_var"),
+        ),
+      ],
       values: dict.from_list([#("out_var", out_var_template)]),
       final: False,
     )
@@ -148,7 +168,12 @@ pub fn missing_capture_group_apply_test() {
   let rule =
     rule.Rule(
       name: Some("test"),
-      regexes: [extract_regex.ExtractRegex(regex: re1, on: "in_var")],
+      regexes: [
+        extract_regex.ExtractRegex(
+          regex: re1,
+          on: extract_regex.OnVariable("in_var"),
+        ),
+      ],
       values: dict.from_list([#("out_var", out_var_template)]),
       final: False,
     )

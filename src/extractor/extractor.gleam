@@ -9,10 +9,16 @@
 ////   from any text document.
 //// - The `CsvExtractor` parses a CSV document and creates the
 ////   transactions from the lines.
+////
+//// Both then apply their `transaction` rules to every transaction.
+//// These parse the format specific raw values (i.E. the transaction
+//// text) into the standard values `date`, `amount`, `subject`, ...
 
 import data/extracted_data
 import extractor/csv/csv_column
-import gleam/option.{type Option}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
 import gsv
 import input_loader/input_file
 import rule/rule
@@ -44,4 +50,49 @@ pub type ExtractorError {
 pub type ExtractRunError {
   ExtractorFailure(extractor: ExtractorError)
   RuleFailure(data: extracted_data.ExtractedData, error: rule.RuleError)
+  /// A transaction is missing `date` or `amount`, or they can not be parsed,
+  /// after the extractor's `transaction` rules have been applied.
+  TransactionInvalid(
+    data: extracted_data.ExtractedData,
+    error: extracted_data.ExtractedDataError,
+  )
+}
+
+/// Apply the extractor's `transaction` rules to all transactions.
+///
+/// Rules which do not match (or miss an input value) are skipped.
+/// If there is at least one rule, every transaction must afterwards
+/// have a parsable `date` and `amount`.
+pub fn apply_transaction_rules(
+  transactions: List(extracted_data.ExtractedData),
+  rules: List(rule.Rule),
+) -> Result(List(extracted_data.ExtractedData), ExtractRunError) {
+  case rules {
+    [] -> Ok(transactions)
+    rules ->
+      list.try_map(transactions, fn(transaction) {
+        use transaction <- result.try(
+          list.try_fold(rules, transaction, fn(data, rule) {
+            case rule.try_apply(data, rule) {
+              Ok(None) -> Ok(data)
+              Ok(Some(data)) -> Ok(data)
+              Error(error) -> Error(RuleFailure(data:, error:))
+            }
+          }),
+        )
+        use transaction <- result.try(validate_transaction(transaction))
+        Ok(transaction)
+      })
+  }
+}
+
+fn validate_transaction(
+  data: extracted_data.ExtractedData,
+) -> Result(extracted_data.ExtractedData, ExtractRunError) {
+  let check = fn(r: Result(a, extracted_data.ExtractedDataError)) {
+    result.map_error(r, fn(error) { TransactionInvalid(data:, error:) })
+  }
+  use _ <- result.try(check(extracted_data.get_trans_date(data, "date")))
+  use _ <- result.try(check(extracted_data.get_money(data, "amount")))
+  Ok(data)
 }

@@ -20,6 +20,9 @@ pub type CsvExtractorConfig {
     /// List of values to extract from the CSV file
     /// into variables in the extracted data.
     values: List(csv_value.CsvValue),
+    /// Rules applied to each transaction, to create `date`, `amount`, ...
+    /// from the raw column values.
+    transaction: List(rule.Rule),
   )
 }
 
@@ -43,11 +46,17 @@ pub fn decoder() -> decode.Decoder(CsvExtractorConfig) {
       let #(name, column) = v
       csv_value.CsvValue(name, column)
     })
+  use transaction <- decode.optional_field(
+    "transaction",
+    [],
+    rule.list_decoder(),
+  )
   decode.success(CsvExtractorConfig(
     name:,
     with_headers:,
     seperator:,
     sheet:,
     values:,
+    transaction:,
   ))
 }

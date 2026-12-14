@@ -4,6 +4,7 @@
 ////   in the extracted data.
 //// - Global/sheet data can be extracted using regexes from the document
 ////   title.
+//// - The `transaction` rules are applied to each transaction.
 
 import data/extracted_data
 import extractor/csv/csv_column
@@ -91,6 +92,11 @@ fn run(
     })
     |> result.all,
   )
+
+  use transactions <- result.try(extractor.apply_transaction_rules(
+    transactions,
+    config.transaction,
+  ))
 
   Ok(#(sheet, transactions))
 }

@@ -12,6 +12,9 @@ pub type TextExtractorConfig {
     sheet: rule.Rule,
     /// The areas where each contains a transaction
     transaction_areas: area_regex.AreaRegex,
+    /// Rules applied to each transaction, to parse the raw
+    /// transaction text into `date`, `amount`, `subject`, ...
+    transaction: List(rule.Rule),
   )
 }
 
@@ -26,5 +29,15 @@ pub fn decoder() -> decode.Decoder(TextExtractorConfig) {
     "transaction_areas",
     area_regex.decoder(),
   )
-  decode.success(TextExtractorConfig(name:, sheet:, transaction_areas:))
+  use transaction <- decode.optional_field(
+    "transaction",
+    [],
+    rule.list_decoder(),
+  )
+  decode.success(TextExtractorConfig(
+    name:,
+    sheet:,
+    transaction_areas:,
+    transaction:,
+  ))
 }

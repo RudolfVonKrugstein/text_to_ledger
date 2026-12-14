@@ -16,7 +16,6 @@ import data/extracted_data.{type ExtractedData}
 import data/ledger
 import glaml
 import gleam/dict
-import gleam/dynamic/decode
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -93,13 +92,6 @@ fn load_extra_rules(
   }
 }
 
-fn rules_decoder() {
-  decode.one_of(
-    decode.list(rule.with_children_decoder()) |> decode.map(list.flatten),
-    or: [rule.with_children_decoder()],
-  )
-}
-
 /// Wrap a single-rule YAML document (top-level mapping) into a list item so it
 /// can be appended to a rules file whose top level is a list. If the input
 /// already starts with `-` it is returned unchanged.
@@ -153,7 +145,7 @@ fn take_last_n_rules(text: String, n: Int) -> String {
 }
 
 fn parse_rules(text: String) -> Result(List(rule.Rule), String) {
-  case yaml.parse_string(text, rules_decoder()) {
+  case yaml.parse_string(text, rule.list_decoder()) {
     Ok([]) -> Ok([])
     Ok([rules]) -> Ok(rules)
     Ok(_) -> Error("expected a single YAML document, got multiple")

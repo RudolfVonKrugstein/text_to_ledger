@@ -37,7 +37,12 @@ trans2,val2
       name: Some("test extractor"),
       sheet: rule.Rule(
         name: None,
-        regexes: [extract_regex.ExtractRegex(value_re, on: "content")],
+        regexes: [
+          extract_regex.ExtractRegex(
+            value_re,
+            on: extract_regex.OnVariable("content"),
+          ),
+        ],
         values: dict.from_list([#("value", value_template)]),
         final: False,
       ),
@@ -47,6 +52,7 @@ trans2,val2
         csv_value.CsvValue(name: "name", column: csv_column.ByName("name")),
         csv_value.CsvValue(name: "value", column: csv_column.ByIndex(1)),
       ],
+      transaction: [],
     )
 
   // act

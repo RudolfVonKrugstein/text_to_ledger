@@ -46,7 +46,12 @@ pub fn run_text_extractor_test() {
       name: Some("test extractor"),
       sheet: rule.Rule(
         name: None,
-        regexes: [extract_regex.ExtractRegex(value_re, on: "content")],
+        regexes: [
+          extract_regex.ExtractRegex(
+            value_re,
+            on: extract_regex.OnVariable("content"),
+          ),
+        ],
         values: dict.from_list([#("value", value_template)]),
         final: False,
       ),
@@ -55,6 +60,7 @@ pub fn run_text_extractor_test() {
         end: Some(split_regex.SplitBefore(trans_end_re)),
         subarea: area_regex.FullArea,
       ),
+      transaction: [],
     )
 
   // act

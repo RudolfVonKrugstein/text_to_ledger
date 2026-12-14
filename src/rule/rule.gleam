@@ -97,6 +97,15 @@ pub fn decoder() -> decode.Decoder(Rule) {
   decode.success(Rule(name:, regexes:, values:, final:))
 }
 
+/// Decode a list of rules (each may have children) or a single rule
+/// into a flat list of rules.
+pub fn list_decoder() -> decode.Decoder(List(Rule)) {
+  decode.one_of(
+    decode.list(with_children_decoder()) |> decode.map(list.flatten),
+    or: [with_children_decoder()],
+  )
+}
+
 /// Decode a single regex or a list into a list
 fn regex_list_decoder() -> decode.Decoder(List(ExtractRegex)) {
   decode.one_of(decode.list(extract_regex.decoder("content")), [
@@ -114,16 +123,22 @@ fn regex_list_decoder() -> decode.Decoder(List(ExtractRegex)) {
         ),
       ))
 
-      decode.success(
+      let regexes =
         dict.to_list(dict)
-        |> list.map(fn(e) {
+        |> list.try_map(fn(e) {
           let #(on, regexes) = e
-          list.map(regexes, fn(regex) {
-            extract_regex.ExtractRegex(regex:, on:)
-          })
+          use on <- result.try(extract_regex.parse_on(on))
+          Ok(
+            list.map(regexes, fn(regex) {
+              extract_regex.ExtractRegex(regex:, on:)
+            }),
+          )
         })
-        |> list.flatten,
-      )
+
+      case regexes {
+        Ok(regexes) -> decode.success(list.flatten(regexes))
+        Error(msg) -> decode.failure([], msg)
+      }
     },
   ])
 }
@@ -171,12 +186,20 @@ fn extend_variables(
 ) -> Result(dict.Dict(String, List(String)), RuleError) {
   list.try_fold(regexes, start, fn(vars, regex) {
     use target <- result.try(case regex.on {
-      "content" -> Ok(data.input.content)
-      "file.name" -> Ok(data.input.name)
-      "file.title" -> Ok(data.input.title)
-      t ->
+      extract_regex.OnVariable("content") -> Ok(data.input.content)
+      extract_regex.OnVariable("file.name") -> Ok(data.input.name)
+      extract_regex.OnVariable("file.title") -> Ok(data.input.title)
+      extract_regex.OnVariable(t) ->
         dict.get(data.values, t)
         |> result.map_error(fn(_) { InputValueNotFound(t) })
+      extract_regex.OnTemplate(t) ->
+        template.render(t, dict.merge(data_vars(data), vars))
+        |> result.map_error(fn(error) {
+          case error {
+            template.VariableNotFound(var:) -> InputValueNotFound(var)
+            error -> TemplateRenderError(template: t.input, error:)
+          }
+        })
     })
     let captures =
       regexp_ext.capture_names(with: regex.regex.regex, over: target)
@@ -194,6 +217,17 @@ fn extend_variables(
         )
     }
   })
+}
+
+/// The variables available to a template in `on`: all values of the data,
+/// the input (`content`, `file.name`, `file.title`) and, taking precedence,
+/// everything captured by the previous regexes of the same rule.
+fn data_vars(data: ExtractedData) -> template.Vars {
+  data.values
+  |> dict.map_values(fn(_, value) { [value] })
+  |> dict.insert("content", [data.input.content])
+  |> dict.insert("file.name", [data.input.name])
+  |> dict.insert("file.title", [data.input.title])
 }
 
 fn dict_fold_error(

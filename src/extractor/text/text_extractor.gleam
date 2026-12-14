@@ -3,6 +3,7 @@
 //// - It splits the transactions in the document using regexes
 ////   marking beginning and end of the area.
 //// - It extracts global/sheet values using a rule.
+//// - It applies the `transaction` rules to each transaction.
 
 import data/extracted_data
 import extractor/extractor
@@ -34,6 +35,11 @@ fn run(
       let input = input_file.InputFile(..input, content:)
       extracted_data.ExtractedData(..sheet_data, input:)
     })
+
+  use transactions <- result.try(extractor.apply_transaction_rules(
+    transactions,
+    config.transaction,
+  ))
 
   Ok(#(sheet_data, transactions))
 }

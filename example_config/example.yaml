@@ -30,6 +30,27 @@ extractors:
       subarea:
         end: \n\n
         start: '[0-9]{2}\.[0-9]{2}\. +[0-9]{2}\.[0-9]{2}\.'
+    # Parse each transaction area into date, amount and subject.
+    # The first line holds the dates, the start of the subject and the amount,
+    # the subject continues on the following, indented lines.
+    transaction:
+      - name: date, amount and subject
+        regexes:
+          - (?<bd>[0-9]{2}\.[0-9]{2}\.) +[0-9]{2}\.[0-9]{2}\. +(?<line1>.+) +(?<a>[0-9\.]*,[0-9]{2}) (?<as>[HS])
+          - optional: true
+            regex: "^ +(?<lines>[^ \n].*[^ \n])$"
+        values:
+          amount: '{a|amount(de)|sign(as,H,S)} EUR'
+          date: "{bd}"
+          subject: "{line1} {lines|concat( )}"
+      # An `on` template matches against a cleaned up value, here the subject
+      # without any spaces, so an IBAN split over lines is still found.
+      - name: iban
+        regexes:
+          - on: "{subject|r( ,)}"
+            regex: IBAN(?<iban>[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30})
+        values:
+          iban: "{iban}"
   - type: csv
     with_headers: true
     sheet:
@@ -41,28 +62,18 @@ extractors:
     values:
       date: Datum
       currency: Währung
-      amount: Brutto
+      raw_amount: Brutto
       subject: Beschreibung
+    transaction:
+      name: paypal amount
+      regexes:
+        raw_amount: "^(?<amount>.*)$"
+        currency: "^(?<cur>.*)$"
+      values:
+        amount: "{amount|amount(de)} {cur}"
 
+# The rules only map the (already parsed) transactions to ledger accounts.
 rules:
-  - name: correct pypal amount
-    regexes:
-      bank: "PayPal"
-      amount: "^(?<amount>.*)$"
-      currency: "^(?<cur>.*)$"
-    values:
-      amount: "{amount|amount(de)} {cur}"
-  - name: date, amount and subject
-    regexes:
-      content:
-        - (?<bd>[0-9]{2}\.[0-9]{2}\.) +[0-9]{2}\.[0-9]{2}\. +(?<line1>.+) +(?<a>[0-9\.]*,[0-9]{2})
-          (?<as>[HS])
-        - optional: true
-          regex: "^ +(?<lines>[^ \n].*[^ \n])$"
-    values:
-      amount: '{a|amount(de)|sign(as,H,S)} EUR'
-      date: "{bd}"
-      subject: "{line1}{lines|concat()}"
   - name: source account
     regexes:
       account: "^1234567890$"
