@@ -138,13 +138,31 @@ pub fn parse_money(
       )
   })
 
+  let raw_amount = amount
+  let invalid_amount =
+    "invalid amount '"
+    <> raw_amount
+    <> "' in '"
+    <> text
+    <> "', expecting digits"
+    <> case decimal {
+      Some(decimal) -> " with '" <> decimal <> "' as decimal separator"
+      None -> " only"
+    }
+    <> " (example: "
+    <> case decimal {
+      Some(decimal) -> "12" <> decimal <> "50 EUR"
+      None -> "12 EUR"
+    }
+    <> ")"
+
   use #(amount, decimal_pos) <- result.try(case decimal {
     None -> Ok(#(amount, 0))
     Some(decimal) ->
       case string.split(amount, decimal) {
         [amount] -> Ok(#(amount, 0))
         [amount, fraction] -> Ok(#(amount <> fraction, string.length(fraction)))
-        _ -> Error("invalid currency amount: " <> amount)
+        _ -> Error(invalid_amount)
       }
   })
 
@@ -155,7 +173,7 @@ pub fn parse_money(
 
   use amount <- result.try(
     bigi.from_string(amount)
-    |> result.map_error(fn(_) { "invalid currency amount: " <> text }),
+    |> result.map_error(fn(_) { invalid_amount }),
   )
 
   Ok(Money(amount:, decimal_pos:, currency:))

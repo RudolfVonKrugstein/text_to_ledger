@@ -1,7 +1,6 @@
 //// A ledger entry for a ledger file.
 //// This is the main output format.
 
-import bigi
 import data/date
 import data/extracted_data
 import data/money.{type Money}
@@ -80,15 +79,7 @@ pub fn decoder() -> decode.Decoder(LedgerEntry) {
   use comment <- decode.optional_field("comment", "", decode.string)
   use source_account <- decode.field("source_account", decode.string)
   use target_account <- decode.field("target_account", decode.string)
-  use amount <- decode.field("amount", decode.string)
-  use amount <- decode.then(case money.parse_money(amount, None, None) {
-    Ok(amount) -> decode.success(amount)
-    Error(e) ->
-      decode.failure(
-        money.Money(bigi.from_int(0), 0, "EUR"),
-        "unable to decode " <> amount <> ": " <> e,
-      )
-  })
+  use amount <- decode.field("amount", money.decode_money())
 
   decode.success(new(
     input: None,
