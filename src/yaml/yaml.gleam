@@ -1,7 +1,7 @@
 import decode_ext
 import filepath
 import glaml
-import gleam/dynamic.{type Dynamic}
+import gleam/dynamic
 import gleam/dynamic/decode
 import gleam/int
 import gleam/list
@@ -41,26 +41,12 @@ pub fn error_string(e: YamlDecodeError) -> String {
   }
 }
 
-// glaml (3.0.2) declares its errors as `glaml.YamlError`, but its FFI
-// returns `{yaml_error, Msg, {Line, Col}}` (or
-// `{yaml_error, unexpected_parsing_error}`), which does not match that
-// type: pattern matching on it crashes. So the FFI is called directly
-// and the error decoded from its actual shape.
-
-@external(erlang, "yaml_ffi", "parse_file")
-fn glaml_parse_file(path: String) -> Result(List(glaml.Document), Dynamic)
-
-@external(erlang, "yaml_ffi", "parse_string")
-fn glaml_parse_string(string: String) -> Result(List(glaml.Document), Dynamic)
-
-fn syntax_error(error: Dynamic) -> YamlDecodeError {
-  let decoder = {
-    use msg <- decode.field(1, decode.string)
-    use line <- decode.subfield([2, 0], decode.int)
-    use column <- decode.subfield([2, 1], decode.int)
-    decode.success(SyntaxError(msg:, line:, column:))
-  }
-  YamlError(decode.run(error, decoder) |> result.unwrap(UnknownSyntaxError))
+fn syntax_error(error: glaml.YamlError) -> YamlDecodeError {
+  YamlError(case error {
+    glaml.ParsingError(msg:, loc: glaml.YamlErrorLoc(line:, column:)) ->
+      SyntaxError(msg:, line:, column:)
+    glaml.UnexpectedParsingError -> UnknownSyntaxError
+  })
 }
 
 pub fn decode_yaml(
@@ -88,7 +74,7 @@ pub fn decode_yaml(
       })
 
       use nodes <- result.try(
-        glaml_parse_file(resolved_file) |> result.map_error(syntax_error),
+        glaml.parse_file(resolved_file) |> result.map_error(syntax_error),
       )
       case nodes {
         [] -> Ok(dynamic.nil())
@@ -123,7 +109,7 @@ pub fn parse_file(
   decoder: decode.Decoder(a),
 ) -> Result(List(a), YamlDecodeError) {
   use documents <- result.try(
-    glaml_parse_file(f) |> result.map_error(syntax_error),
+    glaml.parse_file(f) |> result.map_error(syntax_error),
   )
 
   list.try_map(documents, fn(doc) {
@@ -138,7 +124,7 @@ pub fn parse_string(
   decoder: decode.Decoder(a),
 ) -> Result(List(a), YamlDecodeError) {
   use documents <- result.try(
-    glaml_parse_string(s) |> result.map_error(syntax_error),
+    glaml.parse_string(s) |> result.map_error(syntax_error),
   )
 
   list.try_map(documents, fn(doc) {

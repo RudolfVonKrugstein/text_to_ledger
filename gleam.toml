@@ -26,7 +26,7 @@ dot_env = ">= 1.2.0 and < 2.0.0"
 gsv = ">= 5.0.0 and < 6.0.0"
 gleam_erlang = ">= 1.3.0 and < 2.0.0"
 colored = ">= 1.0.2 and < 2.0.0"
-glaml = ">= 3.0.2 and < 4.0.0"
+glaml = { git = "https://github.com/RudolfVonKrugstein/glaml.git", ref = "49b78ed2a19254f7ed016d30a89ab18be28f479e" }
 temporary = ">= 1.0.0 and < 2.0.0"
 filepath = ">= 1.1.2 and < 2.0.0"
 glearray = ">= 2.1.2 and < 3.0.0"
