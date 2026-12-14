@@ -64,7 +64,7 @@ pub fn log(e: Error) {
     LoadExtraRulesError(file:, message:) -> {
       log.error("unable to load extra rules file", [
         #("file", file),
-        #("message", message),
+        #("message", indent_lines(message)),
       ])
     }
     SaveExtraRulesError(file:, error:) -> {
@@ -77,32 +77,16 @@ pub fn log(e: Error) {
       log.error("unable to launch editor", [#("message", message)])
     }
     YamlParseError(file:, error:) ->
-      case error {
-        yaml.YamlError(yaml.SyntaxError(msg:, line:, column:)) ->
-          log.error("error parsing yaml", [
-            #("config_file", file),
-            #("message", msg),
-            #("loc_line", int.to_string(line)),
-            #("loc_column", int.to_string(column)),
-          ])
-        yaml.YamlError(yaml.UnknownSyntaxError) ->
-          log.error("unexpected error when parsing yaml", [
-            #("config_file", file),
-          ])
-        yaml.UnableToDecode(error) -> {
-          log.error("unable to decode config file", [
-            #("file", file),
-            #("error", string.inspect(error)),
-          ])
-        }
-        yaml.ImportLoop(files) -> {
-          log.error("import loop when loading yaml config file", [
-            #("config_file", file),
-            #("loop", string.join(files, ", ")),
-          ])
-        }
-      }
+      log.error("unable to load config file", [
+        #("file", file),
+        #("error", indent_lines(yaml.error_string(error))),
+      ])
   }
+}
+
+/// Indent continuation lines, so multi line values line up in the log.
+fn indent_lines(s: String) -> String {
+  string.replace(s, "\n", "\n    ")
 }
 
 fn print_rule_error(

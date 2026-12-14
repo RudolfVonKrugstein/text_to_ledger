@@ -1,9 +1,12 @@
+import decode_ext
 import filepath
 import glaml
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
+import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
 
 pub type YamlDecodeError {
   YamlError(SyntaxError)
@@ -15,6 +18,27 @@ pub type YamlDecodeError {
 pub type SyntaxError {
   SyntaxError(msg: String, line: Int, column: Int)
   UnknownSyntaxError
+}
+
+/// A human readable description of the error.
+/// Several decode errors are put on separate lines.
+pub fn error_string(e: YamlDecodeError) -> String {
+  case e {
+    YamlError(SyntaxError(msg:, line: 0, column: 0)) ->
+      "YAML syntax error: " <> msg
+    YamlError(SyntaxError(msg:, line:, column:)) ->
+      "YAML syntax error at line "
+      <> int.to_string(line)
+      <> ", column "
+      <> int.to_string(column)
+      <> ": "
+      <> msg
+    YamlError(UnknownSyntaxError) -> "unknown YAML syntax error"
+    UnableToDecode(errors) ->
+      errors |> list.map(decode_ext.error_string) |> string.join("\n")
+    ImportLoop(files) ->
+      "import loop: " <> string.join(list.reverse(files), " -> ")
+  }
 }
 
 // glaml (3.0.2) declares its errors as `glaml.YamlError`, but its FFI

@@ -148,33 +148,7 @@ fn parse_rules(text: String) -> Result(List(rule.Rule), String) {
     Ok([]) -> Ok([])
     Ok([rules]) -> Ok(rules)
     Ok(_) -> Error("expected a single YAML document, got multiple")
-    Error(e) -> Error(yaml_error_string(e))
-  }
-}
-
-fn yaml_error_string(e: yaml.YamlDecodeError) -> String {
-  case e {
-    yaml.YamlError(yaml.SyntaxError(msg:, line:, column:)) ->
-      "YAML parse error at line "
-      <> int.to_string(line)
-      <> " col "
-      <> int.to_string(column)
-      <> ": "
-      <> msg
-    yaml.YamlError(yaml.UnknownSyntaxError) -> "unexpected YAML parse error"
-    yaml.UnableToDecode(errs) ->
-      "rule decode error:\n  "
-      <> string.join(
-        list.map(errs, fn(e) {
-          let path = case e.path {
-            [] -> "root"
-            p -> string.join(p, ".")
-          }
-          "expected " <> e.expected <> ", found " <> e.found <> " at " <> path
-        }),
-        "\n  ",
-      )
-    yaml.ImportLoop(files) -> "import loop: " <> string.join(files, " -> ")
+    Error(e) -> Error(yaml.error_string(e))
   }
 }
 
