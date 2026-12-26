@@ -4,6 +4,7 @@
 
 import data/extracted_data.{type ExtractedData, ExtractedData}
 import decode_ext
+import description.{type Description}
 import extractor/extract_regex.{type ExtractRegex}
 import gleam/dict
 import gleam/dynamic/decode
@@ -169,19 +170,29 @@ pub type RuleError {
   KeyOverwriteError(keys: List(String))
 }
 
-pub fn error_string(e: RuleError) -> String {
+/// Describe the error. The text a regex did not match is shortened,
+/// since it can be a whole document.
+pub fn describe(e: RuleError) -> Description {
   case e {
     RegexMatchError(string:, regex:) ->
-      "Error matching regex:\n" <> regex <> "\non:\n" <> string
+      description.new("regex did not match")
+      |> description.with("regex", regex)
+      |> description.with("on", description.shorten(string, 200))
     TemplateRenderError(template:, error:) ->
-      "Error rendering template:\n"
-      <> template
-      <> "error: "
-      <> template.error_string(error)
-    InputValueNotFound(name:) -> "Input value " <> name <> " was not found"
+      description.new("unable to render template")
+      |> description.with("template", template)
+      |> description.with("reason", template.error_string(error))
+    InputValueNotFound(name:) ->
+      description.new("value '" <> name <> "' does not exist")
     KeyOverwriteError(keys:) ->
-      "The following keys would be overwritten: " <> string.join(keys, ", ")
+      description.new("rule would overwrite existing values")
+      |> description.with("overwritten values", string.join(keys, ", "))
   }
+}
+
+/// The rule's name for messages.
+pub fn display_name(rule: Option(String)) -> String {
+  option.unwrap(rule, "(unnamed)")
 }
 
 /// Collect variables by applying regexes and getting all values for named captures groups.

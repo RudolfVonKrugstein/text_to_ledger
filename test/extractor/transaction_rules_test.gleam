@@ -162,7 +162,7 @@ transaction:
 "
   let extractor = text_extractor_from(config)
 
-  let assert Error(extractor.TransactionInvalid(data:, error: _)) =
+  let assert Error(extractor.TransactionInvalid(transaction: 1, data:, error: _)) =
     extractor.run(input("<t> 12,00 </t>", "t"))
   should.equal(dict.get(data.values, "amount"), Ok("12.00 EUR"))
 }

@@ -15,6 +15,7 @@
 //// text) into the standard values `date`, `amount`, `subject`, ...
 
 import data/extracted_data
+import description.{type Description}
 import extractor/csv/csv_column
 import gleam/int
 import gleam/list
@@ -36,6 +37,14 @@ pub type Extractor {
   )
 }
 
+/// The extractor's name for messages, `index` is its position in the config.
+pub fn display_name(extractor: Extractor, index: Int) -> String {
+  case extractor.name {
+    Some(name) -> name
+    None -> "#" <> int.to_string(index + 1) <> " (unnamed)"
+  }
+}
+
 /// Errors specific to an extractor's own work (parsing CSV, etc.).
 pub type ExtractorError {
   CsvError(gsv.Error)
@@ -45,52 +54,102 @@ pub type ExtractorError {
 
 /// All the ways an `Extractor.run` call can fail.
 ///
-/// An extractor runs a rule internally to populate sheet values,
-/// so its failure is either a true extractor problem or a downstream
-/// rule problem — kept as separate arms to preserve that origin.
+/// Besides its own work, an extractor runs the sheet rule and the
+/// `transaction` rules, so these failures are kept as separate arms,
+/// together with the rule and the transaction they happened in.
 pub type ExtractRunError {
   ExtractorFailure(extractor: ExtractorError)
-  RuleFailure(data: extracted_data.ExtractedData, error: rule.RuleError)
+  /// The sheet rule failed (i.E. its regex did not match the document).
+  SheetRuleFailure(
+    rule: Option(String),
+    data: extracted_data.ExtractedData,
+    error: rule.RuleError,
+  )
   /// A `transaction` rule failed on a transaction (other than by not matching).
   TransactionRuleFailure(
+    rule: Option(String),
+    /// The number of the transaction in the document, starting at 1.
+    transaction: Int,
     data: extracted_data.ExtractedData,
     error: rule.RuleError,
   )
   /// A transaction is missing `date` or `amount`, or they can not be parsed,
   /// after the extractor's `transaction` rules have been applied.
   TransactionInvalid(
+    /// The number of the transaction in the document, starting at 1.
+    transaction: Int,
     data: extracted_data.ExtractedData,
     error: extracted_data.ExtractedDataError,
   )
 }
 
-/// A human readable description of an extractor error.
-pub fn extractor_error_string(e: ExtractorError) -> String {
+/// Describe an extractor error.
+pub fn describe_extractor_error(e: ExtractorError) -> Description {
   case e {
     CsvError(gsv.MissingClosingQuote(starting_line:)) ->
-      "missing closing quote in csv (line "
-      <> int.to_string(starting_line)
-      <> ")"
+      description.new("missing closing quote in csv")
+      |> description.with("line", int.to_string(starting_line))
     CsvError(gsv.UnescapedQuote(line:)) ->
-      "unescaped quote in csv (line " <> int.to_string(line) <> ")"
-    CsvFileInvalid -> "csv file invalid"
+      description.new("unescaped quote in csv")
+      |> description.with("line", int.to_string(line))
+    CsvFileInvalid -> description.new("csv file invalid")
     CsvColumnNotFound(column: csv_column.ByIndex(i)) ->
-      "csv column with index " <> int.to_string(i) <> " not found"
+      description.new(
+        "csv column with index " <> int.to_string(i) <> " not found",
+      )
     CsvColumnNotFound(column: csv_column.ByName(n)) ->
-      "csv column '" <> n <> "' not found"
+      description.new("csv column '" <> n <> "' not found")
   }
 }
 
-/// A human readable description of an extractor run error.
-pub fn run_error_string(e: ExtractRunError) -> String {
+/// Describe a run error, including the rule and the transaction it
+/// happened in. The data itself is not included (see
+/// `extracted_data.describe_data` and `error_data`).
+pub fn describe(e: ExtractRunError) -> Description {
   case e {
-    ExtractorFailure(extractor:) -> extractor_error_string(extractor)
-    RuleFailure(data: _, error:) -> rule.error_string(error)
-    TransactionRuleFailure(data: _, error:) ->
-      "transaction rule failed: " <> rule.error_string(error)
-    TransactionInvalid(data: _, error:) ->
-      "invalid transaction: " <> extracted_data.error_string(error)
+    ExtractorFailure(extractor:) -> describe_extractor_error(extractor)
+    SheetRuleFailure(rule: name, data: _, error:) ->
+      rule.describe(error)
+      |> description.within([#("sheet rule", rule.display_name(name))])
+    TransactionRuleFailure(rule: name, transaction:, data:, error:) ->
+      rule.describe(error)
+      |> description.within([
+        transaction_context(transaction, data),
+        #("transaction rule", rule.display_name(name)),
+      ])
+    TransactionInvalid(transaction:, data:, error:) -> {
+      let d = extracted_data.describe(error)
+      description.Description(
+        ..d,
+        message: "invalid transaction: " <> d.message,
+      )
+      |> description.within([transaction_context(transaction, data)])
+    }
   }
+}
+
+/// The data the error happened on, if any.
+pub fn error_data(e: ExtractRunError) -> Option(extracted_data.ExtractedData) {
+  case e {
+    ExtractorFailure(_) -> None
+    SheetRuleFailure(data:, ..) -> Some(data)
+    TransactionRuleFailure(data:, ..) -> Some(data)
+    TransactionInvalid(data:, ..) -> Some(data)
+  }
+}
+
+/// Identify a transaction by its number and the start of its text.
+pub fn transaction_context(
+  transaction: Int,
+  data: extracted_data.ExtractedData,
+) -> #(String, String) {
+  #(
+    "transaction",
+    "#"
+      <> int.to_string(transaction)
+      <> ": "
+      <> description.excerpt(data.input.content),
+  )
 }
 
 /// Apply the extractor's `transaction` rules to all transactions.
@@ -105,27 +164,38 @@ pub fn apply_transaction_rules(
   case rules {
     [] -> Ok(transactions)
     rules ->
-      list.try_map(transactions, fn(transaction) {
+      transactions
+      |> list.index_map(fn(transaction, index) { #(index + 1, transaction) })
+      |> list.try_map(fn(t) {
+        let #(number, transaction) = t
         use transaction <- result.try(
           list.try_fold(rules, transaction, fn(data, rule) {
             case rule.try_apply(data, rule) {
               Ok(None) -> Ok(data)
               Ok(Some(data)) -> Ok(data)
-              Error(error) -> Error(TransactionRuleFailure(data:, error:))
+              Error(error) ->
+                Error(TransactionRuleFailure(
+                  rule: rule.name,
+                  transaction: number,
+                  data:,
+                  error:,
+                ))
             }
           }),
         )
-        use transaction <- result.try(validate_transaction(transaction))
-        Ok(transaction)
+        validate_transaction(number, transaction)
       })
   }
 }
 
 fn validate_transaction(
+  number: Int,
   data: extracted_data.ExtractedData,
 ) -> Result(extracted_data.ExtractedData, ExtractRunError) {
   let check = fn(r: Result(a, extracted_data.ExtractedDataError)) {
-    result.map_error(r, fn(error) { TransactionInvalid(data:, error:) })
+    result.map_error(r, fn(error) {
+      TransactionInvalid(transaction: number, data:, error:)
+    })
   }
   use _ <- result.try(check(extracted_data.get_trans_date(data, "date")))
   use _ <- result.try(check(extracted_data.get_money(data, "amount")))

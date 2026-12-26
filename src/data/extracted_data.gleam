@@ -8,11 +8,14 @@
 
 import data/date
 import data/money
+import description.{type Description}
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/json
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 import input_loader/input_file
 
 /// The type for extracted data.
@@ -41,20 +44,39 @@ pub type ExtractedDataError {
   UnableToParse(key: String, value: String, msg: String, value_type: String)
 }
 
-/// A human readable description of the error.
-pub fn error_string(e: ExtractedDataError) -> String {
+/// Describe the error.
+pub fn describe(e: ExtractedDataError) -> Description {
   case e {
-    KeyNotFound(key:) -> "value '" <> key <> "' is missing"
+    KeyNotFound(key:) -> description.new("value '" <> key <> "' is missing")
     UnableToParse(key:, value:, msg:, value_type:) ->
-      "unable to parse value '"
-      <> key
-      <> "' as "
-      <> value_type
-      <> " (value: '"
-      <> value
-      <> "'): "
-      <> msg
+      description.new("unable to parse value '" <> key <> "' as " <> value_type)
+      |> description.with("value", value)
+      |> description.with("reason", msg)
   }
+}
+
+/// Details about the data, to understand an error: the extractor, the
+/// applied rules, the values and the (beginning of the) text.
+pub fn describe_data(data: ExtractedData) -> List(#(String, String)) {
+  let values =
+    data.values
+    |> dict.to_list
+    |> list.sort(fn(a, b) { string.compare(a.0, b.0) })
+    |> list.map(fn(kv) { kv.0 <> ": " <> kv.1 })
+    |> string.join("\n")
+
+  [
+    #("extractor", option.unwrap(data.matched_extractor, "(none)")),
+    #("applied rules", case data.applied_rules {
+      [] -> "(none)"
+      rules -> list.reverse(rules) |> string.join(", ")
+    }),
+    #("values", case values {
+      "" -> "(none)"
+      values -> "\n" <> values
+    }),
+    #("text", "\n" <> description.first_lines(data.input.content, 15)),
+  ]
 }
 
 /// Empty (no varibale/values) extracted data.

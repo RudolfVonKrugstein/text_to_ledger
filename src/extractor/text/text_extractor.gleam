@@ -26,7 +26,9 @@ fn run(
     extracted_data.empty(input) |> extracted_data.with_extractor(config.name)
   use sheet_data <- result.try(
     rule.apply(data, config.sheet)
-    |> result.map_error(fn(error) { extractor.RuleFailure(data:, error:) }),
+    |> result.map_error(fn(error) {
+      extractor.SheetRuleFailure(rule: config.sheet.name, data:, error:)
+    }),
   )
 
   let transactions =

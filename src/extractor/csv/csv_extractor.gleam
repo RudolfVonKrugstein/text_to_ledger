@@ -80,7 +80,9 @@ fn run(
 
   use sheet <- result.try(
     rule.apply(data, config.sheet)
-    |> result.map_error(fn(e) { extractor.RuleFailure(data, e) }),
+    |> result.map_error(fn(error) {
+      extractor.SheetRuleFailure(rule: config.sheet.name, data:, error:)
+    }),
   )
 
   use transactions <- result.try(

@@ -13,6 +13,7 @@ import cli/config/config
 import cli/error
 import colored
 import data/extracted_data.{type ExtractedData}
+import description
 import extractor/extractor.{type Extractor}
 import gleam/dict
 import gleam/int
@@ -23,7 +24,6 @@ import gleam/result
 import gleam/string
 import input_loader/input_file.{type InputFile}
 import input_loader/input_loader
-import rule/rule
 
 /// Which files and extractors to test.
 pub type Filter {
@@ -65,7 +65,9 @@ pub fn run(
   use _ <- result.try(case extractors, filter.extractor {
     [], Some(name) -> {
       let names =
-        list.index_map(config.extractors, fn(e, i) { display_name(e, i) })
+        list.index_map(config.extractors, fn(e, i) {
+          extractor.display_name(e, i)
+        })
       Error(error.ParseParameterError(
         "no extractor named '"
         <> name
@@ -109,20 +111,13 @@ fn select_extractors(
   name: Option(String),
 ) -> List(#(String, Extractor)) {
   extractors
-  |> list.index_map(fn(e, i) { #(display_name(e, i), e) })
+  |> list.index_map(fn(e, i) { #(extractor.display_name(e, i), e) })
   |> list.filter(fn(e) {
     case name {
       None -> True
       Some(name) -> e.0 == name
     }
   })
-}
-
-fn display_name(e: Extractor, index: Int) -> String {
-  case e.name {
-    Some(name) -> name
-    None -> "#" <> int.to_string(index + 1) <> " (unnamed)"
-  }
 }
 
 fn matches_file_filter(file: InputFile, filter: Option(String)) -> Bool {
@@ -270,35 +265,17 @@ fn matched_report(
 }
 
 fn failed_report(name: String, e: extractor.ExtractRunError) -> String {
-  let title = colored.red("  ✗ " <> name) <> ": " <> error_summary(e)
-  case e {
+  let d = extractor.describe(e)
+  let title = colored.red("  ✗ " <> name) <> ": " <> d.message
+  let details = description.format_details(d.details, "      ")
+  let transaction = case e {
     // the transaction rules failed on a transaction: show it
-    extractor.TransactionInvalid(data:, error: _)
-    | extractor.TransactionRuleFailure(data:, error: _) ->
-      string.join(
-        [title, ..transaction_lines("failing transaction", data, dict.new())],
-        "\n",
-      )
-    _ -> title
+    extractor.TransactionInvalid(data:, ..)
+    | extractor.TransactionRuleFailure(data:, ..) ->
+      transaction_lines("failing transaction", data, dict.new())
+    extractor.ExtractorFailure(_) | extractor.SheetRuleFailure(..) -> []
   }
-}
-
-/// A short description of why an extractor did not match.
-/// The (potentially very long) document a regex did not match on is cut.
-fn error_summary(e: extractor.ExtractRunError) -> String {
-  case e {
-    extractor.RuleFailure(data: _, error: rule.RegexMatchError(string:, regex:)) ->
-      "regex did not match: " <> regex <> "\n      on: " <> shorten(string, 120)
-    e -> extractor.run_error_string(e)
-  }
-}
-
-fn shorten(s: String, max: Int) -> String {
-  let s = string.replace(s, "\n", "⏎")
-  case string.length(s) > max {
-    True -> string.slice(s, 0, max) <> "…"
-    False -> s
-  }
+  string.join([title, ..list.append(details, transaction)], "\n")
 }
 
 fn transaction_lines(

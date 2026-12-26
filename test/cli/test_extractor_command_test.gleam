@@ -76,7 +76,10 @@ pub fn matched_report_test() {
   should.be_true(string.contains(report, "12.50 EUR"))
   should.be_true(string.contains(report, "Coffee"))
   // why bank b did not match
-  should.be_true(string.contains(report, "regex did not match: Bank B"))
+  should.be_true(string.contains(report, "✗ bank b"))
+  should.be_true(string.contains(report, "regex did not match"))
+  should.be_true(string.contains(report, "sheet rule: (unnamed)"))
+  should.be_true(string.contains(report, "regex: Bank B"))
 }
 
 pub fn ambiguous_report_test() {
@@ -101,6 +104,7 @@ pub fn failing_transaction_report_test() {
 
   should.equal(outcome, NoMatch)
   should.be_true(string.contains(report, "value 'date' is missing"))
+  should.be_true(string.contains(report, "transaction: #2: no amount here"))
   should.be_true(string.contains(
     report,
     "failing transaction  (no rule applied)",

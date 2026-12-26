@@ -14,6 +14,7 @@ import cli/log
 import cli/suggester
 import data/extracted_data.{type ExtractedData}
 import data/ledger
+import description
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -82,7 +83,10 @@ fn load_extra_rules(
   case simplifile.read(path) {
     Error(simplifile.Enoent) -> Ok(#("", []))
     Error(e) ->
-      Error(error.LoadExtraRulesError(path, "read error: " <> string.inspect(e)))
+      Error(error.LoadExtraRulesError(
+        path,
+        "read error: " <> simplifile.describe_error(e),
+      ))
     Ok(text) ->
       case parse_rules(text) {
         Ok(rules) -> Ok(#(text, rules))
@@ -189,17 +193,28 @@ fn process_file(
     |> result.map_error(fn(e) { error.ExtractFromFileError(file, e) }),
   )
 
-  list.try_fold(transactions, Continue(state), fn(outcome, t) {
+  transactions
+  |> list.index_map(fn(t, index) { #(index + 1, t) })
+  |> list.try_fold(Continue(state), fn(outcome, t) {
+    let #(number, t) = t
     case outcome {
       Stop -> Ok(Stop)
       Continue(state) ->
-        process_transaction(t, file, extra_rules_path, state, config.suggester)
+        process_transaction(
+          t,
+          number,
+          file,
+          extra_rules_path,
+          state,
+          config.suggester,
+        )
     }
   })
 }
 
 fn process_transaction(
   transaction: ExtractedData,
+  number: Int,
   file: InputFile,
   extra_rules_path: String,
   state: State,
@@ -209,7 +224,12 @@ fn process_transaction(
     Error(#(rule, rule_err)) ->
       Error(error.ExtractFromFileError(
         file,
-        error.RuleError(rule, transaction, rule_err),
+        error.RuleError(
+          rule:,
+          transaction: number,
+          data: transaction,
+          err: rule_err,
+        ),
       ))
     Ok(applied) ->
       case ledger.from_extracted_data(applied) {
@@ -234,7 +254,11 @@ fn process_transaction(
         Error(other) ->
           Error(error.ExtractFromFileError(
             file,
-            error.ExtractedDataError(applied, other),
+            error.TransactionDataError(
+              transaction: number,
+              data: applied,
+              err: other,
+            ),
           ))
       }
   }
@@ -301,33 +325,6 @@ fn missing_ledger_keys(applied: ExtractedData) -> List(String) {
   list.filter(required_ledger_keys, fn(k) { !dict.has_key(applied.values, k) })
 }
 
-fn convert_error_string(err: error.ExtractFromFileError) -> String {
-  case err {
-    error.ExtractedDataError(data: _, err: extracted_data.KeyNotFound(key)) ->
-      "missing key: " <> key
-    error.ExtractedDataError(
-      data: _,
-      err: extracted_data.UnableToParse(key:, value:, msg:, value_type:),
-    ) ->
-      "unable to parse "
-      <> value_type
-      <> " for "
-      <> key
-      <> " (value="
-      <> value
-      <> "): "
-      <> msg
-    error.RuleError(rule:, data: _, err:) ->
-      "rule '"
-      <> option.unwrap(rule.name, "no name")
-      <> "' failed: "
-      <> rule.error_string(err)
-    error.NoExtractorMatch(_) -> "no extractor matched (unexpected here)"
-    error.ToManyExtractorMatched(num:) ->
-      "multiple extractors matched: " <> int.to_string(num)
-  }
-}
-
 fn editor_loop(
   transaction: ExtractedData,
   applied: ExtractedData,
@@ -373,9 +370,9 @@ fn editor_loop(
                 state,
                 new_user_input,
                 "rule '"
-                  <> option.unwrap(rule.name, "no name")
-                  <> "'application error:\n"
-                  <> rule.error_string(rule_err),
+                  <> rule.display_name(rule.name)
+                  <> "' failed: "
+                  <> description.to_string(rule.describe(rule_err)),
               )
             Ok(new_applied) ->
               case ledger.from_extracted_data(new_applied) {
@@ -406,11 +403,8 @@ fn editor_loop(
                     extra_rules_path,
                     state,
                     new_user_input,
-                    "rule did not fix the transaction:\n"
-                      <> convert_error_string(error.ExtractedDataError(
-                      new_applied,
-                      data_err,
-                    )),
+                    "rule did not fix the transaction: "
+                      <> description.to_string(extracted_data.describe(data_err)),
                   )
               }
           }
@@ -494,14 +488,14 @@ fn write_edit_read(path: String, seed: String) -> Result(String, error.Error) {
   use _ <- result.try(
     simplifile.write(path, seed)
     |> result.map_error(fn(e) {
-      error.EditorError("write temp file: " <> string.inspect(e))
+      error.EditorError("write temp file: " <> simplifile.describe_error(e))
     }),
   )
   use _ <- result.try(editor.edit(path) |> result.map_error(error.EditorError))
   use new_content <- result.try(
     simplifile.read(path)
     |> result.map_error(fn(e) {
-      error.EditorError("read temp file: " <> string.inspect(e))
+      error.EditorError("read temp file: " <> simplifile.describe_error(e))
     }),
   )
   Ok(extract_user_input(new_content))
